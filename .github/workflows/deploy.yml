@@ -26,7 +26,7 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Build
-        run: npm run build -- --base=/PawGuard/
+        run: npm run build -- --base=/PawGuard/ && cp dist/index.html dist/404.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -423,3 +423,301 @@ export function resolveAssetUrl(url?: string, baseUrl?: string): string {
   }
   return url;
 }
+
+export interface ParsedGoogleMapsResult {
+  valid: boolean;
+  isShortLink: boolean;
+  sourceType: 'embed' | 'place_url' | 'coords' | 'query' | 'short_link' | 'empty';
+  embedUrl?: string;
+  lat?: number;
+  lng?: number;
+  placeName?: string;
+  address?: string;
+  externalUrl?: string;
+  message?: string;
+}
+
+function safeDecodePlace(raw: string): string {
+  const withSpaces = raw.replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(withSpaces).trim();
+  } catch {
+    return withSpaces.trim();
+  }
+}
+
+function parseLatLngPair(text: string): { lat: number; lng: number } | null {
+  const m = text.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+function extractPlaceShortTitle(fullPlace: string): string {
+  const parts = fullPlace
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts[0] || fullPlace;
+}
+
+export function parseGoogleMapsInput(rawInput?: string): ParsedGoogleMapsResult {
+  const raw = (rawInput || '').trim();
+  if (!raw) {
+    return { valid: false, isShortLink: false, sourceType: 'empty' };
+  }
+
+  const iframeMatch = raw.match(/src\s*=\s*["']([^"']+)["']/i);
+  const candidate = iframeMatch ? iframeMatch[1].trim() : raw;
+
+  if (/^(https?:\/\/)?(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)(\/|\?|$)/i.test(candidate)) {
+    const ext = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+    return {
+      valid: false,
+      isShortLink: true,
+      sourceType: 'short_link',
+      externalUrl: ext,
+      message:
+        'Link pendek Google Maps tidak memuat koordinat secara langsung. Klik "Buka Link", lalu salin URL panjang dari address bar (https://www.google.com/maps/place/...) dan tempel di sini.',
+    };
+  }
+
+  const directCoords = parseLatLngPair(candidate);
+  if (directCoords) {
+    return {
+      valid: true,
+      isShortLink: false,
+      sourceType: 'coords',
+      lat: directCoords.lat,
+      lng: directCoords.lng,
+      embedUrl: `https://maps.google.com/maps?q=${directCoords.lat},${directCoords.lng}&z=16&output=embed`,
+      externalUrl: `https://www.google.com/maps/search/?api=1&query=${directCoords.lat},${directCoords.lng}`,
+      message: `Koordinat terdeteksi (${directCoords.lat}, ${directCoords.lng}).`,
+    };
+  }
+
+  const looksLikeUrl =
+    /^https?:\/\//i.test(candidate) ||
+    /^(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(candidate);
+
+  if (looksLikeUrl) {
+    const withProto = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+    let url: URL;
+    try {
+      url = new URL(withProto);
+    } catch {
+      return {
+        valid: false,
+        isShortLink: false,
+        sourceType: 'empty',
+        message: 'Format URL Google Maps tidak valid.',
+      };
+    }
+
+    const hostLower = url.hostname.toLowerCase();
+    const isGoogleMapsHost =
+      hostLower.includes('google.') &&
+      (hostLower.startsWith('maps.') || url.pathname.toLowerCase().includes('/maps'));
+    if (!isGoogleMapsHost) {
+      return {
+        valid: false,
+        isShortLink: false,
+        sourceType: 'empty',
+        message: 'URL harus berasal dari Google Maps (google.com/maps/... atau maps.google.com/...).',
+      };
+    }
+
+    const fullStr = url.toString();
+
+    // 1. Check already-valid Google Maps embed URLs (/maps/embed or ?output=embed)
+    if (url.pathname.toLowerCase().includes('/maps/embed')) {
+      const pbCoords = fullStr.match(/!2d(-?\d+(?:\.\d+)?)!3d(-?\d+(?:\.\d+)?)/);
+      const pbPlace = fullStr.match(/!2s([^!&]+)/);
+      const lng = pbCoords ? Number(pbCoords[1]) : undefined;
+      const lat = pbCoords ? Number(pbCoords[2]) : undefined;
+      const rawPlace = pbPlace ? safeDecodePlace(pbPlace[1]) : undefined;
+      const placeName = rawPlace ? extractPlaceShortTitle(rawPlace) : undefined;
+      return {
+        valid: true,
+        isShortLink: false,
+        sourceType: 'embed',
+        embedUrl: fullStr,
+        lat,
+        lng,
+        placeName,
+        address: rawPlace,
+        externalUrl:
+          lat !== undefined && lng !== undefined
+            ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+            : rawPlace
+              ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rawPlace)}`
+              : fullStr,
+        message: rawPlace
+          ? `Embed Google Maps valid terdeteksi (${rawPlace}).`
+          : 'Embed Google Maps valid terdeteksi.',
+      };
+    }
+
+    // 2. Extract pin coordinates (!3d...!4d...) or camera (@lat,lng)
+    const pinMatch = fullStr.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+    const viewMatch = fullStr.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    const qParam =
+      url.searchParams.get('q') ||
+      url.searchParams.get('query') ||
+      url.searchParams.get('destination') ||
+      url.searchParams.get('ll') ||
+      url.searchParams.get('center') ||
+      '';
+    const qCoords = qParam ? parseLatLngPair(qParam) : null;
+
+    const lat = pinMatch
+      ? Number(pinMatch[1])
+      : qCoords
+        ? qCoords.lat
+        : viewMatch
+          ? Number(viewMatch[1])
+          : undefined;
+    const lng = pinMatch
+      ? Number(pinMatch[2])
+      : qCoords
+        ? qCoords.lng
+        : viewMatch
+          ? Number(viewMatch[2])
+          : undefined;
+
+    // 3. Extract place name from /maps/place/<PlaceName>/ or ?q= / ?query=
+    const placePathMatch = url.pathname.match(/\/maps\/place\/([^/]+)/i);
+    const decodedPathPlace = placePathMatch ? safeDecodePlace(placePathMatch[1]) : '';
+    const searchPlaceMatch = url.pathname.match(/\/maps\/search\/([^/]+)/i);
+    const decodedSearchPlace = searchPlaceMatch ? safeDecodePlace(searchPlaceMatch[1]) : '';
+
+    let rawPlaceText = decodedPathPlace || decodedSearchPlace || (!qCoords ? qParam.trim() : '');
+    if (rawPlaceText.startsWith('@') || parseLatLngPair(rawPlaceText)) {
+      rawPlaceText = '';
+    }
+
+    if (url.searchParams.get('output') === 'embed' && (qParam || url.searchParams.has('pb'))) {
+      return {
+        valid: true,
+        isShortLink: false,
+        sourceType: 'embed',
+        embedUrl: fullStr,
+        lat,
+        lng,
+        placeName: rawPlaceText ? extractPlaceShortTitle(rawPlaceText) : undefined,
+        address: rawPlaceText || undefined,
+        externalUrl:
+          lat !== undefined && lng !== undefined
+            ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+            : rawPlaceText
+              ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rawPlaceText)}`
+              : fullStr,
+        message: rawPlaceText
+          ? `Lokasi terdeteksi: ${rawPlaceText}`
+          : lat !== undefined && lng !== undefined
+            ? `Koordinat embed terdeteksi (${lat}, ${lng}).`
+            : 'URL Embed Google Maps valid.',
+      };
+    }
+
+    if (lat !== undefined && lng !== undefined && Number.isFinite(lat) && Number.isFinite(lng)) {
+      return {
+        valid: true,
+        isShortLink: false,
+        sourceType: 'place_url',
+        lat,
+        lng,
+        placeName: rawPlaceText ? extractPlaceShortTitle(rawPlaceText) : undefined,
+        address: rawPlaceText || undefined,
+        embedUrl: `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`,
+        externalUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+        message: rawPlaceText
+          ? `Tempat & koordinat terdeteksi: ${rawPlaceText} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+          : `Koordinat lokasi terdeteksi (${lat.toFixed(5)}, ${lng.toFixed(5)}).`,
+      };
+    }
+
+    if (rawPlaceText) {
+      return {
+        valid: true,
+        isShortLink: false,
+        sourceType: 'place_url',
+        placeName: extractPlaceShortTitle(rawPlaceText),
+        address: rawPlaceText,
+        embedUrl: `https://maps.google.com/maps?q=${encodeURIComponent(rawPlaceText)}&z=15&output=embed`,
+        externalUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rawPlaceText)}`,
+        message: `Tempat terdeteksi: ${rawPlaceText}`,
+      };
+    }
+
+    return {
+      valid: false,
+      isShortLink: false,
+      sourceType: 'empty',
+      message: 'Link Google Maps tidak memuat nama tempat maupun koordinat.',
+    };
+  }
+
+  // Plain place name or street address
+  return {
+    valid: true,
+    isShortLink: false,
+    sourceType: 'query',
+    placeName: extractPlaceShortTitle(raw),
+    address: raw,
+    embedUrl: `https://maps.google.com/maps?q=${encodeURIComponent(raw)}&z=15&output=embed`,
+    externalUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(raw)}`,
+    message: `Alamat/tempat terdeteksi: ${raw}`,
+  };
+}
+
+export function resolveMapEmbedUrl(params: {
+  mapEmbedUrl?: string;
+  mapLat?: number;
+  mapLng?: number;
+  mapNamaLokasi?: string;
+  mapAlamat?: string;
+}): string {
+  const parsed = parseGoogleMapsInput(params.mapEmbedUrl);
+  if (parsed.valid && parsed.embedUrl) {
+    return parsed.embedUrl;
+  }
+  if (
+    typeof params.mapLat === 'number' &&
+    typeof params.mapLng === 'number' &&
+    Number.isFinite(params.mapLat) &&
+    Number.isFinite(params.mapLng) &&
+    (params.mapLat !== 0 || params.mapLng !== 0)
+  ) {
+    return `https://maps.google.com/maps?q=${params.mapLat},${params.mapLng}&z=15&output=embed`;
+  }
+  const fallbackPlace = (params.mapAlamat || params.mapNamaLokasi || '').trim();
+  if (fallbackPlace) {
+    return `https://maps.google.com/maps?q=${encodeURIComponent(fallbackPlace)}&z=15&output=embed`;
+  }
+  return '';
+}
+
+export function buildMapExternalUrl(params: {
+  mapEmbedUrl?: string;
+  mapLat?: number;
+  mapLng?: number;
+  mapNamaLokasi?: string;
+  mapAlamat?: string;
+}): string {
+  const parsed = parseGoogleMapsInput(params.mapEmbedUrl);
+  if (parsed.externalUrl) {
+    return parsed.externalUrl;
+  }
+  const fallbackPlace = (params.mapAlamat || params.mapNamaLokasi || '').trim();
+  if (fallbackPlace) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackPlace)}`;
+  }
+  if (typeof params.mapLat === 'number' && typeof params.mapLng === 'number') {
+    return `https://www.google.com/maps/search/?api=1&query=${params.mapLat},${params.mapLng}`;
+  }
+  return 'https://www.google.com/maps';
+}

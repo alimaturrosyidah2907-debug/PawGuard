@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
-import { Camera, Edit3, Plus, Save, Trash2, X } from 'lucide-react';
+import { Camera, Edit3, ExternalLink, MapPin, Plus, Save, Trash2, X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, uploadMediaFile } from '../firebase-config';
 import type {
   AdminRecord,
@@ -14,7 +14,12 @@ import type {
   VaccineRequirement,
 } from '../types/pawguard';
 import { sha256Hex } from '../utils/crypto';
-import { formatRupiah, resolveAssetUrl } from '../utils/pawguardLogic';
+import {
+  formatRupiah,
+  parseGoogleMapsInput,
+  resolveAssetUrl,
+  resolveMapEmbedUrl,
+} from '../utils/pawguardLogic';
 import { DEFAULT_CMS_SETTINGS } from '../utils/seedData';
 import { useToast } from './ToastProvider';
 
@@ -75,6 +80,13 @@ export function AdminMasterCmsPanel({
   const [cmsDraft, setCmsDraft] = useState<CmsSettings>(cms);
   const [opDraft, setOpDraft] = useState<OperationalSettings>(operational);
   const [heroUploading, setHeroUploading] = useState(false);
+  const [mapLinkInput, setMapLinkInput] = useState('');
+  const [mapDetectInfo, setMapDetectInfo] = useState<{
+    ok: boolean;
+    isShortLink?: boolean;
+    externalUrl?: string;
+    message: string;
+  } | null>(null);
 
   // Gallery CRUD State
   const [galEditId, setGalEditId] = useState('');
@@ -209,9 +221,52 @@ export function AdminMasterCmsPanel({
     setNewAdmPin('');
   };
 
+  const applyGoogleMapsDetection = (rawText: string) => {
+    setMapLinkInput(rawText);
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setMapDetectInfo(null);
+      return;
+    }
+    const parsed = parseGoogleMapsInput(trimmed);
+    if (parsed.valid && parsed.embedUrl) {
+      setCmsDraft((prev) => ({
+        ...prev,
+        mapEmbedUrl: parsed.embedUrl!,
+        ...(parsed.lat !== undefined ? { mapLat: parsed.lat } : {}),
+        ...(parsed.lng !== undefined ? { mapLng: parsed.lng } : {}),
+        ...(parsed.placeName ? { mapNamaLokasi: parsed.placeName } : {}),
+        ...(parsed.address ? { mapAlamat: parsed.address } : {}),
+      }));
+      setMapDetectInfo({
+        ok: true,
+        externalUrl: parsed.externalUrl,
+        message: parsed.message || 'Lokasi Google Maps berhasil dideteksi.',
+      });
+    } else if (parsed.isShortLink) {
+      setMapDetectInfo({
+        ok: false,
+        isShortLink: true,
+        externalUrl: parsed.externalUrl,
+        message: parsed.message || 'Link pendek Google Maps terdeteksi.',
+      });
+    } else {
+      setMapDetectInfo({
+        ok: false,
+        message: parsed.message || 'Format link belum dikenali.',
+      });
+    }
+  };
+
   const handleSaveCms = async (e: React.FormEvent) => {
     e.preventDefault();
-    await setDoc(doc(db, 'settings', 'cms'), cmsDraft);
+    const normalizedEmbed = resolveMapEmbedUrl(cmsDraft);
+    const payload: CmsSettings = {
+      ...cmsDraft,
+      mapEmbedUrl: normalizedEmbed || cmsDraft.mapEmbedUrl,
+    };
+    setCmsDraft(payload);
+    await setDoc(doc(db, 'settings', 'cms'), payload);
     await onWriteAudit('UPDATE', 'CMS Landing & Maps', 'cms', 'Memperbarui header, hero, footer, WhatsApp, dan lokasi peta.');
     showToast('Pengaturan CMS & Peta Lokasi berhasil diterbitkan secara real-time!', 'success');
   };
@@ -692,44 +747,133 @@ export function AdminMasterCmsPanel({
               </div>
             </div>
 
-            <div className="sm:col-span-2 pt-3 border-t border-stone-200">
-              <h3 className="text-sm font-bold text-stone-900 mb-3">Pengaturan Lokasi Maps</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input type="text" placeholder="Nama Lokasi" value={cmsDraft.mapNamaLokasi} onChange={(e) => setCmsDraft({ ...cmsDraft, mapNamaLokasi: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl" />
-                <input type="text" placeholder="Jam Buka" value={cmsDraft.mapJamBuka} onChange={(e) => setCmsDraft({ ...cmsDraft, mapJamBuka: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl" />
-                <input type="text" placeholder="Alamat Lengkap" value={cmsDraft.mapAlamat} onChange={(e) => setCmsDraft({ ...cmsDraft, mapAlamat: e.target.value })} className="sm:col-span-2 px-3 py-2 border border-stone-300 rounded-xl" />
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="Latitude"
-                  value={cmsDraft.mapLat}
-                  onChange={(e) => {
-                    const lat = Number(e.target.value);
-                    setCmsDraft({
-                      ...cmsDraft,
-                      mapLat: lat,
-                      mapEmbedUrl: `https://maps.google.com/maps?q=${lat},${cmsDraft.mapLng}&z=15&output=embed`,
-                    });
-                  }}
-                  className="px-3 py-2 border border-stone-300 rounded-xl font-mono-nums"
-                />
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="Longitude"
-                  value={cmsDraft.mapLng}
-                  onChange={(e) => {
-                    const lng = Number(e.target.value);
-                    setCmsDraft({
-                      ...cmsDraft,
-                      mapLng: lng,
-                      mapEmbedUrl: `https://maps.google.com/maps?q=${cmsDraft.mapLat},${lng}&z=15&output=embed`,
-                    });
-                  }}
-                  className="px-3 py-2 border border-stone-300 rounded-xl font-mono-nums"
-                />
-                <input type="text" placeholder="URL Embed Google Maps" value={cmsDraft.mapEmbedUrl} onChange={(e) => setCmsDraft({ ...cmsDraft, mapEmbedUrl: e.target.value })} className="sm:col-span-2 px-3 py-2 border border-stone-300 rounded-xl font-mono text-xs" />
+            <div className="sm:col-span-2 pt-3 border-t border-stone-200 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-stone-900">Pengaturan Lokasi Maps</h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Tempel langsung link tempat Google Maps, kode embed &lt;iframe&gt;, koordinat (lat, lng), atau nama alamat — nama tempat, alamat, koordinat, dan peta embed akan terdeteksi otomatis.
+                </p>
               </div>
+
+              <div className="bg-[#FAF9F6] border border-stone-200 rounded-xl p-3.5 space-y-2.5">
+                <label className="block text-xs font-semibold text-teal-800 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5" />
+                  Tempel Link Google Maps / Tempat / Koordinat
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: https://www.google.com/maps/place/PawGuard+Tuban/@-6.897,112.064,15z/..."
+                  value={mapLinkInput}
+                  onChange={(e) => applyGoogleMapsDetection(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-teal-700"
+                />
+                {mapDetectInfo && (
+                  <div
+                    className={`rounded-lg px-3 py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      mapDetectInfo.ok
+                        ? 'bg-teal-50 border border-teal-200 text-teal-900'
+                        : 'bg-amber-50 border border-amber-200 text-amber-900'
+                    }`}
+                  >
+                    <span>{mapDetectInfo.message}</span>
+                    {mapDetectInfo.isShortLink && mapDetectInfo.externalUrl && (
+                      <a
+                        href={mapDetectInfo.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-700 text-white rounded-md font-semibold shrink-0 hover:bg-amber-800"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Buka Link
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">Nama Lokasi</label>
+                  <input type="text" placeholder="Nama Lokasi" value={cmsDraft.mapNamaLokasi} onChange={(e) => setCmsDraft({ ...cmsDraft, mapNamaLokasi: e.target.value })} className="w-full px-3 py-2 border border-stone-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">Jam Buka</label>
+                  <input type="text" placeholder="Jam Buka" value={cmsDraft.mapJamBuka} onChange={(e) => setCmsDraft({ ...cmsDraft, mapJamBuka: e.target.value })} className="w-full px-3 py-2 border border-stone-300 rounded-xl" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">Alamat Lengkap</label>
+                  <input type="text" placeholder="Alamat Lengkap" value={cmsDraft.mapAlamat} onChange={(e) => setCmsDraft({ ...cmsDraft, mapAlamat: e.target.value })} className="w-full px-3 py-2 border border-stone-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">Latitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Latitude"
+                    value={cmsDraft.mapLat}
+                    onChange={(e) => {
+                      const lat = Number(e.target.value);
+                      setCmsDraft({
+                        ...cmsDraft,
+                        mapLat: lat,
+                        mapEmbedUrl: `https://maps.google.com/maps?q=${lat},${cmsDraft.mapLng}&z=15&output=embed`,
+                      });
+                    }}
+                    className="w-full px-3 py-2 border border-stone-300 rounded-xl font-mono-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">Longitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Longitude"
+                    value={cmsDraft.mapLng}
+                    onChange={(e) => {
+                      const lng = Number(e.target.value);
+                      setCmsDraft({
+                        ...cmsDraft,
+                        mapLng: lng,
+                        mapEmbedUrl: `https://maps.google.com/maps?q=${cmsDraft.mapLat},${lng}&z=15&output=embed`,
+                      });
+                    }}
+                    className="w-full px-3 py-2 border border-stone-300 rounded-xl font-mono-nums"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">URL Embed Google Maps (Otomatis Dikonversi)</label>
+                  <input
+                    type="text"
+                    placeholder="URL Embed Google Maps"
+                    value={cmsDraft.mapEmbedUrl}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const parsed = parseGoogleMapsInput(val);
+                      if (parsed.valid && parsed.embedUrl && (val.includes('/maps/place/') || val.includes('<iframe') || !val.startsWith('http'))) {
+                        applyGoogleMapsDetection(val);
+                      } else {
+                        setCmsDraft({ ...cmsDraft, mapEmbedUrl: val });
+                      }
+                    }}
+                    className="w-full px-3 py-2 border border-stone-300 rounded-xl font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              {resolveMapEmbedUrl(cmsDraft) && (
+                <div className="rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+                  <div className="px-3 py-1.5 bg-stone-50 border-b border-stone-200 text-[11px] font-semibold text-stone-600">
+                    Pratinjau Peta ({cmsDraft.mapNamaLokasi || 'Lokasi'})
+                  </div>
+                  <iframe
+                    title="Pratinjau Lokasi CMS Maps"
+                    src={resolveMapEmbedUrl(cmsDraft)}
+                    className="w-full h-48 border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="sm:col-span-2 pt-3 border-t border-stone-200">

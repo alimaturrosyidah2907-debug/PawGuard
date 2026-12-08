@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ExternalLink,
   MapPin,
   MessageCircle,
   ShieldCheck,
@@ -21,11 +22,13 @@ import type {
 import {
   buildCheckinTimestamp,
   buildCheckoutTimestamp,
+  buildMapExternalUrl,
   buildWhatsAppLink,
   calculateBookingNightsAndCost,
   formatRupiah,
   isCageConflicting,
   resolveAssetUrl,
+  resolveMapEmbedUrl,
 } from '../utils/pawguardLogic';
 import { PetHotel3DViewport } from './PetHotel3DViewport';
 
@@ -618,12 +621,23 @@ export function LandingPage({
                   <span>{cms.mapAlamat}</span>
                 </p>
               </div>
-              <span className="text-xs font-medium text-stone-600 whitespace-nowrap">{cms.mapJamBuka}</span>
+              <div className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
+                <span className="text-xs font-medium text-stone-600 whitespace-nowrap">{cms.mapJamBuka}</span>
+                <a
+                  href={buildMapExternalUrl(cms)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka di Google Maps
+                </a>
+              </div>
             </div>
             <div className="flex-1 min-h-[300px] bg-stone-100">
               <iframe
                 title={`Peta Lokasi ${cms.mapNamaLokasi}`}
-                src={cms.mapEmbedUrl}
+                src={resolveMapEmbedUrl(cms)}
                 className="w-full h-full min-h-[300px] border-0"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"

@@ -11,8 +11,10 @@ import {
   countActiveTabs,
   isCageConflicting,
   isUserCurrentlyOnline,
+  parseGoogleMapsInput,
   pruneActiveTabs,
   resolveAssetUrl,
+  resolveMapEmbedUrl,
   validatePetForPackage,
 } from './pawguardLogic';
 import type { CageSlot, DailyReport } from '../types/pawguard';
@@ -248,3 +250,59 @@ test('resolveAssetUrl prefixes /src/assets paths with GitHub Pages base', () => 
     'https://cdn.example.com/photo.jpg',
   );
 });
+
+test('parseGoogleMapsInput detects place URLs, pin coords, iframe codes, direct coords, and short links', () => {
+  // 1. Mobile/share place URL without @lat,lng (exact pattern seen in production)
+  const placeOnly = parseGoogleMapsInput(
+    'https://www.google.com/maps/place/Tuban,+Kec.+Tuban,+Kabupaten+Tuban,+Jawa+Timur/data=!4m2!3m1!1s0x2e77a2c48649d9c1:0x14db680216ccc11d',
+  );
+  assert.equal(placeOnly.valid, true);
+  assert.equal(placeOnly.placeName, 'Tuban');
+  assert.equal(placeOnly.address, 'Tuban, Kec. Tuban, Kabupaten Tuban, Jawa Timur');
+  assert.equal(
+    placeOnly.embedUrl,
+    'https://maps.google.com/maps?q=Tuban%2C%20Kec.%20Tuban%2C%20Kabupaten%20Tuban%2C%20Jawa%20Timur&z=15&output=embed',
+  );
+
+  // 2. Place URL with both viewport @lat,lng and exact pin !3d...!4d... (prefers exact pin)
+  const placeWithPin = parseGoogleMapsInput(
+    'https://www.google.com/maps/place/PawGuard+Pet+Hotel/@-6.2600,106.8100,15z/data=!3m1!4b1!4m6!3m5!1s0x1!8m2!3d-6.2654!4d106.8178',
+  );
+  assert.equal(placeWithPin.valid, true);
+  assert.equal(placeWithPin.placeName, 'PawGuard Pet Hotel');
+  assert.equal(placeWithPin.lat, -6.2654);
+  assert.equal(placeWithPin.lng, 106.8178);
+  assert.equal(placeWithPin.embedUrl, 'https://maps.google.com/maps?q=-6.2654,106.8178&z=16&output=embed');
+
+  // 3. Pasted HTML iframe snippet
+  const iframeRes = parseGoogleMapsInput(
+    '<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3966.1!2d106.8178!3d-6.2654!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x1!2sKemang+Timur!5e0" width="600"></iframe>',
+  );
+  assert.equal(iframeRes.valid, true);
+  assert.equal(iframeRes.sourceType, 'embed');
+  assert.equal(iframeRes.lat, -6.2654);
+  assert.equal(iframeRes.lng, 106.8178);
+  assert.equal(iframeRes.placeName, 'Kemang Timur');
+
+  // 4. Direct coordinates
+  const coordsRes = parseGoogleMapsInput('-6.8976, 112.0649');
+  assert.equal(coordsRes.valid, true);
+  assert.equal(coordsRes.lat, -6.8976);
+  assert.equal(coordsRes.lng, 112.0649);
+
+  // 5. Short link flagged safely
+  const shortRes = parseGoogleMapsInput('https://maps.app.goo.gl/abcXYZ123');
+  assert.equal(shortRes.valid, false);
+  assert.equal(shortRes.isShortLink, true);
+
+  // 6. resolveMapEmbedUrl converts legacy raw /maps/place/ URL saved in Firestore
+  assert.equal(
+    resolveMapEmbedUrl({
+      mapEmbedUrl: 'https://www.google.com/maps/place/Tuban,+Jawa+Timur/data=!4m2',
+      mapLat: -6.89,
+      mapLng: 112.06,
+    }),
+    'https://maps.google.com/maps?q=Tuban%2C%20Jawa%20Timur&z=15&output=embed',
+  );
+});
+
