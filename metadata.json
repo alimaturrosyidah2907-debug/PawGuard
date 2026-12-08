@@ -1,0 +1,6 @@
+{
+  "name": "PawGuard",
+  "description": "Sistem Informasi Penitipan Hewan & Pet Hotel Real-Time dengan Monitoring Harian dan Tur 3D Interaktif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

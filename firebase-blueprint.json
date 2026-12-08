@@ -1,0 +1,325 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Profil pelanggan PawGuard yang login dengan Google dan status kehadiran real-time.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaLengkap": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "fotoProfil": { "type": "string", "maxLength": 600 },
+        "noWhatsapp": { "type": "string", "maxLength": 30 },
+        "alamat": { "type": "string", "maxLength": 400 },
+        "isOnline": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "totalLogin": { "type": "number" },
+        "deviceInfo": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "namaLengkap", "email", "isOnline", "totalLogin", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Akun administrator PawGuard terproteksi 2FA (Email/Google + PIN SHA-256).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaAdmin": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "pinHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "failedAttempts": { "type": "number" },
+        "lockedUntil": { "type": "number" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "namaAdmin", "email", "role", "pinHash", "isActive", "failedAttempts", "lockedUntil"]
+    },
+    "Pet": {
+      "title": "Pet",
+      "description": "Data anabul pelanggan lengkap dengan status vaksinasi, kondisi medis, dan karakter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "namaHewan": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "jenisHewan": { "type": "string", "enum": ["Kucing", "Anjing", "Lainnya"] },
+        "ras": { "type": "string", "maxLength": 80 },
+        "umurBulan": { "type": "number" },
+        "beratKg": { "type": "number" },
+        "jenisKelamin": { "type": "string", "enum": ["Jantan", "Betina"] },
+        "statusSteril": { "type": "boolean" },
+        "statusVaksin": { "type": "string", "enum": ["Lengkap", "Dosis Pertama", "Belum"] },
+        "fotoVaksinUrl": { "type": "string", "maxLength": 300000 },
+        "kondisiKesehatan": { "type": "string", "enum": ["Sehat", "Butuh Perhatian Khusus", "Sakit Menular"] },
+        "catatanAlergi": { "type": "string", "maxLength": 300 },
+        "karakter": { "type": "string", "enum": ["Ramah", "Pemalu", "Aktif", "Agresif"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userNama", "namaHewan", "jenisHewan", "statusVaksin", "kondisiKesehatan", "karakter", "createdAt"]
+    },
+    "Package": {
+      "title": "Package",
+      "description": "Paket penitipan Basic, VIP, VVIP, atau kustom dengan syarat vaksin dan kuota laporan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaPaket": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kategoriHewan": { "type": "string", "enum": ["Semua", "Kucing", "Anjing"] },
+        "hargaPerMalam": { "type": "number" },
+        "dendaPerJam": { "type": "number" },
+        "deskripsi": { "type": "string", "maxLength": 600 },
+        "fasilitasList": { "type": "array" },
+        "kuotaReportHarian": { "type": "number" },
+        "syaratVaksin": { "type": "string", "enum": ["Bebas", "Minimal Dosis 1", "Wajib Vaksin Lengkap"] },
+        "minimalHariBonusGrooming": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "namaPaket", "kategoriHewan", "hargaPerMalam", "dendaPerJam", "kuotaReportHarian", "syaratVaksin", "isActive"]
+    },
+    "Cage": {
+      "title": "Cage",
+      "description": "Unit kandang/kamar fisik per zona dan paket.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kodeKandang": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "namaZona": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "packageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaPaket": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "jenisHewan": { "type": "string", "enum": ["Kucing", "Anjing"] },
+        "statusFisik": { "type": "string", "enum": ["ready", "maintenance"] },
+        "isActive": { "type": "boolean" },
+        "catatan": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "kodeKandang", "namaZona", "packageId", "namaPaket", "jenisHewan", "statusFisik", "isActive"]
+    },
+    "CageSlot": {
+      "title": "CageSlot",
+      "description": "Slot okupansi non-PII untuk pengecekan bentrok tanggal, jeda sterilisasi 2 jam, dan slot lock 15 menit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tglCheckinMs": { "type": "number" },
+        "tglCheckoutMs": { "type": "number" },
+        "waktuSelesaiSterilisasiMs": { "type": "number" },
+        "statusBooking": { "type": "string", "enum": ["pending_payment", "waiting_verification", "confirmed", "checked_in", "checked_out", "cancelled", "expired"] },
+        "expiresAtMs": { "type": "number" }
+      },
+      "required": ["id", "cageId", "bookingId", "userId", "tglCheckinMs", "tglCheckoutMs", "waktuSelesaiSterilisasiMs", "statusBooking"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Transaksi pemesanan penitipan hewan dengan harga deal terkunci.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kodeBooking": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userWhatsapp": { "type": "string", "maxLength": 30 },
+        "petId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "petNama": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "petJenis": { "type": "string", "maxLength": 30 },
+        "cageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kodeKandang": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "packageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "namaPaket": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "hargaDealPerMalam": { "type": "number" },
+        "dendaDealPerJam": { "type": "number" },
+        "tglCheckin": { "type": "string" },
+        "tglCheckout": { "type": "string" },
+        "waktuSelesaiSterilisasi": { "type": "string" },
+        "totalMalam": { "type": "number" },
+        "biayaPaket": { "type": "number" },
+        "biayaTambahan": { "type": "number" },
+        "dendaKeterlambatan": { "type": "number" },
+        "totalTagihan": { "type": "number" },
+        "jenisPembayaran": { "type": "string", "enum": ["DP 50%", "Lunas 100%"] },
+        "nominalWajibBayar": { "type": "number" },
+        "nominalSudahBayar": { "type": "number" },
+        "sisaTagihan": { "type": "number" },
+        "statusBooking": { "type": "string", "enum": ["pending_payment", "waiting_verification", "confirmed", "checked_in", "checked_out", "cancelled", "expired"] },
+        "batasWaktuBayar": { "type": "string" },
+        "waktuCheckinAktual": { "type": "string" },
+        "waktuCheckoutAktual": { "type": "string" },
+        "catatanUser": { "type": "string", "maxLength": 500 },
+        "reviewRating": { "type": "number" },
+        "reviewText": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "kodeBooking", "userId", "petId", "cageId", "packageId", "hargaDealPerMalam", "dendaDealPerJam", "tglCheckin", "tglCheckout", "totalMalam", "totalTagihan", "statusBooking", "createdAt"]
+    },
+    "BookingHandover": {
+      "title": "BookingHandover",
+      "description": "Berita acara serah terima barang bawaan anabul saat check-in.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kodeBooking": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "daftarBarang": { "type": "array" },
+        "fotoBarangUrl": { "type": "string", "maxLength": 300000 },
+        "kondisiFisikMasuk": { "type": "string", "maxLength": 400 },
+        "dicatatOlehAdminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dicatatOlehNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "bookingId", "kodeBooking", "daftarBarang", "dicatatOlehAdminId", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Bukti pembayaran DP, pelunasan, perpanjangan, atau denda.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kodeBooking": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tahapBayar": { "type": "string", "enum": ["DP", "Pelunasan", "Perpanjangan", "Denda"] },
+        "metodeBayar": { "type": "string", "maxLength": 100 },
+        "nominal": { "type": "number" },
+        "buktiTransferUrl": { "type": "string", "maxLength": 300000 },
+        "statusVerifikasi": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "alasanPenolakan": { "type": "string", "maxLength": 300 },
+        "verifiedByAdminId": { "type": "string", "maxLength": 128 },
+        "verifiedByAdminNama": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string" },
+        "verifiedAt": { "type": "string" }
+      },
+      "required": ["id", "bookingId", "kodeBooking", "userId", "tahapBayar", "nominal", "statusVerifikasi", "createdAt"]
+    },
+    "DailyReport": {
+      "title": "DailyReport",
+      "description": "Laporan harian kondisi makan, pup/pipis, dan foto/video aktivitas anabul.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kodeBooking": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "petNama": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kodeKandang": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "tanggalLaporan": { "type": "string", "maxLength": 20 },
+        "sesiKe": { "type": "number" },
+        "statusMakan": { "type": "string", "enum": ["Lahap", "Sedang", "Kurang Nafsu Makan"] },
+        "statusPupPipis": { "type": "string", "enum": ["Normal", "Lembek", "Belum Pup/Pipis"] },
+        "catatanAktivitas": { "type": "string", "maxLength": 600 },
+        "mediaUrl": { "type": "string", "maxLength": 300000 },
+        "tipeMedia": { "type": "string", "enum": ["image", "video"] },
+        "diinputOlehAdminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "diinputOlehAdminNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "bookingId", "kodeBooking", "userId", "petNama", "kodeKandang", "tanggalLaporan", "sesiKe", "statusMakan", "statusPupPipis", "createdAt"]
+    },
+    "SettingsDoc": {
+      "title": "SettingsDoc",
+      "description": "Pengaturan operasional pet hotel, CMS landing page, header, footer, dan lokasi peta.",
+      "type": "object",
+      "properties": {
+        "jamCheckinDefault": { "type": "string", "maxLength": 10 },
+        "jamCheckoutDefault": { "type": "string", "maxLength": 10 },
+        "toleransiTelatMenit": { "type": "number" },
+        "jamBatasDendaHarian": { "type": "string", "maxLength": 10 },
+        "jedaSterilisasiJam": { "type": "number" },
+        "batasBayarMenit": { "type": "number" },
+        "slotLockMenit": { "type": "number" },
+        "daftarRekening": { "type": "array" },
+        "syaratKetentuan": { "type": "array" },
+        "faqList": { "type": "array" },
+        "headerBrand": { "type": "string", "maxLength": 60 },
+        "headerCtaLabel": { "type": "string", "maxLength": 40 },
+        "heroTitle": { "type": "string", "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "heroPromoBadge": { "type": "string", "maxLength": 160 },
+        "whatsappAdmin": { "type": "string", "maxLength": 30 },
+        "footerTentang": { "type": "string", "maxLength": 400 },
+        "footerCopyright": { "type": "string", "maxLength": 120 },
+        "footerInstagram": { "type": "string", "maxLength": 120 },
+        "mapNamaLokasi": { "type": "string", "maxLength": 120 },
+        "mapAlamat": { "type": "string", "maxLength": 300 },
+        "mapJamBuka": { "type": "string", "maxLength": 120 },
+        "mapLat": { "type": "number" },
+        "mapLng": { "type": "number" },
+        "mapEmbedUrl": { "type": "string", "maxLength": 600 },
+        "seeded": { "type": "boolean" }
+      }
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Log audit aktivitas admin termasuk 2FA login dan kegagalan PIN.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "aksi": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE", "VERIFY", "LOGIN_2FA", "FAILED_PIN"] },
+        "modul": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "ringkasanPerubahan": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "adminId", "adminNama", "aksi", "modul", "ringkasanPerubahan", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Profil pelanggan & status kehadiran online."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "Admin" },
+      "description": "Daftar administrator aktif dan hash PIN SHA-256."
+    },
+    "/pets/{petId}": {
+      "schema": { "$ref": "Pet" },
+      "description": "Profil hewan peliharaan milik pelanggan."
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "Package" },
+      "description": "Katalog paket penitipan aktif."
+    },
+    "/cages/{cageId}": {
+      "schema": { "$ref": "Cage" },
+      "description": "Daftar kandang fisik dan status kesiapan."
+    },
+    "/cage_slots/{slotId}": {
+      "schema": { "$ref": "CageSlot" },
+      "description": "Slot okupansi non-PII untuk cek bentrok tanggal dan sterilisasi."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "Booking" },
+      "description": "Data transaksi booking penitipan."
+    },
+    "/booking_handovers/{handoverId}": {
+      "schema": { "$ref": "BookingHandover" },
+      "description": "Data serah terima barang bawaan anabul."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "Payment" },
+      "description": "Data bukti transfer dan verifikasi pembayaran."
+    },
+    "/daily_reports/{reportId}": {
+      "schema": { "$ref": "DailyReport" },
+      "description": "Kartu laporan harian kondisi anabul."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "SettingsDoc" },
+      "description": "Pengaturan operasional, CMS landing page, header, footer, dan lokasi peta."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Jejak audit aktivitas admin."
+    }
+  }
+}

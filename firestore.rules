@@ -1,0 +1,478 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedOwner() {
+      return isEmailVerified() && request.auth.token.email == 'alimaturrosyidah2907@gmail.com';
+    }
+
+    function isActiveAdminDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true;
+    }
+
+    function isAdmin() {
+      return isActiveAdminDoc() || isBootstrappedOwner();
+    }
+
+    // 3. Entity Validation Helpers
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'namaLengkap', 'email', 'isOnline', 'totalLogin', 'createdAt'])
+        && data.keys().hasOnly([
+          'uid', 'namaLengkap', 'email', 'fotoProfil', 'noWhatsapp', 'alamat',
+          'isOnline', 'lastLoginAt', 'lastActiveAt', 'totalLogin', 'deviceInfo', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.namaLengkap is string && data.namaLengkap.size() >= 1 && data.namaLengkap.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('fotoProfil' in data) || (data.fotoProfil is string && data.fotoProfil.size() <= 600))
+        && (!('noWhatsapp' in data) || (data.noWhatsapp is string && data.noWhatsapp.size() <= 30))
+        && (!('alamat' in data) || (data.alamat is string && data.alamat.size() <= 400))
+        && data.isOnline is bool
+        && (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64))
+        && (!('lastActiveAt' in data) || (data.lastActiveAt is string && data.lastActiveAt.size() <= 64))
+        && data.totalLogin is number && data.totalLogin >= 0
+        && (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 200))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'namaAdmin', 'email', 'role', 'pinHash', 'isActive', 'failedAttempts', 'lockedUntil'])
+        && data.keys().hasOnly([
+          'uid', 'namaAdmin', 'email', 'role', 'pinHash', 'isActive',
+          'failedAttempts', 'lockedUntil', 'lastLoginAt', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.namaAdmin is string && data.namaAdmin.size() >= 1 && data.namaAdmin.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role == 'admin'
+        && data.pinHash is string && data.pinHash.size() == 64
+        && data.isActive is bool
+        && data.failedAttempts is number && data.failedAttempts >= 0 && data.failedAttempts <= 20
+        && data.lockedUntil is number && data.lockedUntil >= 0
+        && (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidPet(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userNama', 'namaHewan', 'jenisHewan',
+          'statusVaksin', 'kondisiKesehatan', 'karakter', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userNama', 'namaHewan', 'jenisHewan', 'ras', 'umurBulan',
+          'beratKg', 'jenisKelamin', 'statusSteril', 'statusVaksin', 'fotoVaksinUrl',
+          'kondisiKesehatan', 'catatanAlergi', 'karakter', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userNama is string && data.userNama.size() >= 1 && data.userNama.size() <= 120
+        && data.namaHewan is string && data.namaHewan.size() >= 1 && data.namaHewan.size() <= 80
+        && data.jenisHewan in ['Kucing', 'Anjing', 'Lainnya']
+        && (!('ras' in data) || (data.ras is string && data.ras.size() <= 80))
+        && (!('umurBulan' in data) || (data.umurBulan is number && data.umurBulan >= 0 && data.umurBulan <= 480))
+        && (!('beratKg' in data) || (data.beratKg is number && data.beratKg >= 0 && data.beratKg <= 150))
+        && (!('jenisKelamin' in data) || data.jenisKelamin in ['Jantan', 'Betina'])
+        && (!('statusSteril' in data) || data.statusSteril is bool)
+        && data.statusVaksin in ['Lengkap', 'Dosis Pertama', 'Belum']
+        && (!('fotoVaksinUrl' in data) || (data.fotoVaksinUrl is string && data.fotoVaksinUrl.size() <= 300000))
+        && data.kondisiKesehatan in ['Sehat', 'Butuh Perhatian Khusus', 'Sakit Menular']
+        && (!('catatanAlergi' in data) || (data.catatanAlergi is string && data.catatanAlergi.size() <= 300))
+        && data.karakter in ['Ramah', 'Pemalu', 'Aktif', 'Agresif']
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidPackage(data) {
+      return data.keys().hasAll([
+          'id', 'namaPaket', 'kategoriHewan', 'hargaPerMalam', 'dendaPerJam',
+          'kuotaReportHarian', 'syaratVaksin', 'isActive'
+        ])
+        && data.keys().hasOnly([
+          'id', 'namaPaket', 'kategoriHewan', 'hargaPerMalam', 'dendaPerJam',
+          'deskripsi', 'fasilitasList', 'kuotaReportHarian', 'syaratVaksin',
+          'minimalHariBonusGrooming', 'isActive', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.namaPaket is string && data.namaPaket.size() >= 1 && data.namaPaket.size() <= 80
+        && data.kategoriHewan in ['Semua', 'Kucing', 'Anjing']
+        && data.hargaPerMalam is number && data.hargaPerMalam >= 0
+        && data.dendaPerJam is number && data.dendaPerJam >= 0
+        && (!('deskripsi' in data) || (data.deskripsi is string && data.deskripsi.size() <= 600))
+        && (!('fasilitasList' in data) || (data.fasilitasList is list && data.fasilitasList.size() <= 20 && (data.fasilitasList.size() == 0 || data.fasilitasList[0] is string)))
+        && data.kuotaReportHarian is number && data.kuotaReportHarian >= 1 && data.kuotaReportHarian <= 10
+        && data.syaratVaksin in ['Bebas', 'Minimal Dosis 1', 'Wajib Vaksin Lengkap']
+        && (!('minimalHariBonusGrooming' in data) || (data.minimalHariBonusGrooming is number && data.minimalHariBonusGrooming >= 0))
+        && data.isActive is bool
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidCage(data) {
+      return data.keys().hasAll([
+          'id', 'kodeKandang', 'namaZona', 'packageId', 'namaPaket', 'jenisHewan', 'statusFisik', 'isActive'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kodeKandang', 'namaZona', 'packageId', 'namaPaket', 'jenisHewan', 'statusFisik', 'isActive', 'catatan'
+        ])
+        && isValidId(data.id)
+        && data.kodeKandang is string && data.kodeKandang.size() >= 1 && data.kodeKandang.size() <= 40
+        && data.namaZona is string && data.namaZona.size() >= 1 && data.namaZona.size() <= 80
+        && isValidId(data.packageId)
+        && data.namaPaket is string && data.namaPaket.size() >= 1 && data.namaPaket.size() <= 80
+        && data.jenisHewan in ['Kucing', 'Anjing']
+        && data.statusFisik in ['ready', 'maintenance']
+        && data.isActive is bool
+        && (!('catatan' in data) || (data.catatan is string && data.catatan.size() <= 300));
+    }
+
+    function isValidCageSlot(data) {
+      return data.keys().hasAll([
+          'id', 'cageId', 'bookingId', 'userId', 'tglCheckinMs',
+          'tglCheckoutMs', 'waktuSelesaiSterilisasiMs', 'statusBooking'
+        ])
+        && data.keys().hasOnly([
+          'id', 'cageId', 'bookingId', 'userId', 'tglCheckinMs',
+          'tglCheckoutMs', 'waktuSelesaiSterilisasiMs', 'statusBooking', 'expiresAtMs'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.cageId)
+        && isValidId(data.bookingId)
+        && isValidId(data.userId)
+        && data.tglCheckinMs is number
+        && data.tglCheckoutMs is number
+        && data.waktuSelesaiSterilisasiMs is number
+        && data.statusBooking in ['pending_payment', 'waiting_verification', 'confirmed', 'checked_in', 'checked_out', 'cancelled', 'expired']
+        && (!('expiresAtMs' in data) || data.expiresAtMs is number);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'kodeBooking', 'userId', 'petId', 'cageId', 'packageId',
+          'hargaDealPerMalam', 'dendaDealPerJam', 'tglCheckin', 'tglCheckout',
+          'totalMalam', 'totalTagihan', 'statusBooking', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kodeBooking', 'userId', 'userNama', 'userWhatsapp', 'petId', 'petNama', 'petJenis',
+          'cageId', 'kodeKandang', 'packageId', 'namaPaket', 'hargaDealPerMalam', 'dendaDealPerJam',
+          'tglCheckin', 'tglCheckout', 'waktuSelesaiSterilisasi', 'totalMalam', 'biayaPaket',
+          'biayaTambahan', 'dendaKeterlambatan', 'totalTagihan', 'jenisPembayaran',
+          'nominalWajibBayar', 'nominalSudahBayar', 'sisaTagihan', 'statusBooking',
+          'batasWaktuBayar', 'waktuCheckinAktual', 'waktuCheckoutAktual', 'catatanUser',
+          'reviewRating', 'reviewText', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.kodeBooking is string && data.kodeBooking.size() >= 5 && data.kodeBooking.size() <= 40
+        && isValidId(data.userId)
+        && (!('userNama' in data) || (data.userNama is string && data.userNama.size() <= 120))
+        && (!('userWhatsapp' in data) || (data.userWhatsapp is string && data.userWhatsapp.size() <= 30))
+        && isValidId(data.petId)
+        && (!('petNama' in data) || (data.petNama is string && data.petNama.size() <= 80))
+        && (!('petJenis' in data) || (data.petJenis is string && data.petJenis.size() <= 30))
+        && isValidId(data.cageId)
+        && (!('kodeKandang' in data) || (data.kodeKandang is string && data.kodeKandang.size() <= 40))
+        && isValidId(data.packageId)
+        && (!('namaPaket' in data) || (data.namaPaket is string && data.namaPaket.size() <= 80))
+        && data.hargaDealPerMalam is number && data.hargaDealPerMalam >= 0
+        && data.dendaDealPerJam is number && data.dendaDealPerJam >= 0
+        && data.tglCheckin is string && data.tglCheckin.size() <= 64
+        && data.tglCheckout is string && data.tglCheckout.size() <= 64
+        && (!('waktuSelesaiSterilisasi' in data) || (data.waktuSelesaiSterilisasi is string && data.waktuSelesaiSterilisasi.size() <= 64))
+        && data.totalMalam is number && data.totalMalam >= 1
+        && (!('biayaPaket' in data) || (data.biayaPaket is number && data.biayaPaket >= 0))
+        && (!('biayaTambahan' in data) || (data.biayaTambahan is number && data.biayaTambahan >= 0))
+        && (!('dendaKeterlambatan' in data) || (data.dendaKeterlambatan is number && data.dendaKeterlambatan >= 0))
+        && data.totalTagihan is number && data.totalTagihan >= 0
+        && (!('jenisPembayaran' in data) || data.jenisPembayaran in ['DP 50%', 'Lunas 100%'])
+        && (!('nominalWajibBayar' in data) || (data.nominalWajibBayar is number && data.nominalWajibBayar >= 0))
+        && (!('nominalSudahBayar' in data) || (data.nominalSudahBayar is number && data.nominalSudahBayar >= 0))
+        && (!('sisaTagihan' in data) || (data.sisaTagihan is number && data.sisaTagihan >= 0))
+        && data.statusBooking in ['pending_payment', 'waiting_verification', 'confirmed', 'checked_in', 'checked_out', 'cancelled', 'expired']
+        && (!('batasWaktuBayar' in data) || (data.batasWaktuBayar is string && data.batasWaktuBayar.size() <= 64))
+        && (!('waktuCheckinAktual' in data) || (data.waktuCheckinAktual is string && data.waktuCheckinAktual.size() <= 64))
+        && (!('waktuCheckoutAktual' in data) || (data.waktuCheckoutAktual is string && data.waktuCheckoutAktual.size() <= 64))
+        && (!('catatanUser' in data) || (data.catatanUser is string && data.catatanUser.size() <= 500))
+        && (!('reviewRating' in data) || (data.reviewRating is number && data.reviewRating >= 1 && data.reviewRating <= 5))
+        && (!('reviewText' in data) || (data.reviewText is string && data.reviewText.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidHandover(data) {
+      return data.keys().hasAll(['id', 'bookingId', 'kodeBooking', 'daftarBarang', 'dicatatOlehAdminId', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'bookingId', 'kodeBooking', 'daftarBarang', 'fotoBarangUrl',
+          'kondisiFisikMasuk', 'dicatatOlehAdminId', 'dicatatOlehNama', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && data.kodeBooking is string && data.kodeBooking.size() <= 40
+        && data.daftarBarang is list && data.daftarBarang.size() <= 30
+        && (!('fotoBarangUrl' in data) || (data.fotoBarangUrl is string && data.fotoBarangUrl.size() <= 300000))
+        && (!('kondisiFisikMasuk' in data) || (data.kondisiFisikMasuk is string && data.kondisiFisikMasuk.size() <= 400))
+        && isValidId(data.dicatatOlehAdminId)
+        && (!('dicatatOlehNama' in data) || (data.dicatatOlehNama is string && data.dicatatOlehNama.size() <= 120))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['id', 'bookingId', 'kodeBooking', 'userId', 'tahapBayar', 'nominal', 'statusVerifikasi', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'bookingId', 'kodeBooking', 'userId', 'userNama', 'tahapBayar',
+          'metodeBayar', 'nominal', 'buktiTransferUrl', 'statusVerifikasi',
+          'alasanPenolakan', 'verifiedByAdminId', 'verifiedByAdminNama', 'createdAt', 'verifiedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && data.kodeBooking is string && data.kodeBooking.size() <= 40
+        && isValidId(data.userId)
+        && (!('userNama' in data) || (data.userNama is string && data.userNama.size() <= 120))
+        && data.tahapBayar in ['DP', 'Pelunasan', 'Perpanjangan', 'Denda']
+        && (!('metodeBayar' in data) || (data.metodeBayar is string && data.metodeBayar.size() <= 100))
+        && data.nominal is number && data.nominal >= 0
+        && (!('buktiTransferUrl' in data) || (data.buktiTransferUrl is string && data.buktiTransferUrl.size() <= 300000))
+        && data.statusVerifikasi in ['pending', 'verified', 'rejected']
+        && (!('alasanPenolakan' in data) || (data.alasanPenolakan is string && data.alasanPenolakan.size() <= 300))
+        && (!('verifiedByAdminId' in data) || (data.verifiedByAdminId is string && data.verifiedByAdminId.size() <= 128))
+        && (!('verifiedByAdminNama' in data) || (data.verifiedByAdminNama is string && data.verifiedByAdminNama.size() <= 120))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64));
+    }
+
+    function isValidDailyReport(data) {
+      return data.keys().hasAll([
+          'id', 'bookingId', 'kodeBooking', 'userId', 'petNama', 'kodeKandang',
+          'tanggalLaporan', 'sesiKe', 'statusMakan', 'statusPupPipis', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'bookingId', 'kodeBooking', 'userId', 'petNama', 'kodeKandang',
+          'tanggalLaporan', 'sesiKe', 'statusMakan', 'statusPupPipis', 'catatanAktivitas',
+          'mediaUrl', 'tipeMedia', 'diinputOlehAdminId', 'diinputOlehAdminNama', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && data.kodeBooking is string && data.kodeBooking.size() <= 40
+        && isValidId(data.userId)
+        && data.petNama is string && data.petNama.size() <= 80
+        && data.kodeKandang is string && data.kodeKandang.size() <= 40
+        && data.tanggalLaporan is string && data.tanggalLaporan.size() <= 20
+        && data.sesiKe is number && data.sesiKe >= 1 && data.sesiKe <= 10
+        && data.statusMakan in ['Lahap', 'Sedang', 'Kurang Nafsu Makan']
+        && data.statusPupPipis in ['Normal', 'Lembek', 'Belum Pup/Pipis']
+        && (!('catatanAktivitas' in data) || (data.catatanAktivitas is string && data.catatanAktivitas.size() <= 600))
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 300000))
+        && (!('tipeMedia' in data) || data.tipeMedia in ['image', 'video'])
+        && (!('diinputOlehAdminId' in data) || isValidId(data.diinputOlehAdminId))
+        && (!('diinputOlehAdminNama' in data) || (data.diinputOlehAdminNama is string && data.diinputOlehAdminNama.size() <= 120))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'adminId', 'adminNama', 'aksi', 'modul', 'ringkasanPerubahan', 'timestamp'])
+        && data.keys().hasOnly(['id', 'adminId', 'adminNama', 'aksi', 'modul', 'targetId', 'ringkasanPerubahan', 'timestamp'])
+        && isValidId(data.id)
+        && isValidId(data.adminId)
+        && data.adminNama is string && data.adminNama.size() >= 1 && data.adminNama.size() <= 120
+        && data.aksi in ['CREATE', 'UPDATE', 'DELETE', 'VERIFY', 'LOGIN_2FA', 'FAILED_PIN']
+        && data.modul is string && data.modul.size() >= 1 && data.modul.size() <= 60
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
+        && data.ringkasanPerubahan is string && data.ringkasanPerubahan.size() >= 1 && data.ringkasanPerubahan.size() <= 500
+        && data.timestamp is string && data.timestamp.size() <= 64;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isEmailVerified() && isOwner(userId)
+        && isValidUser(incoming()) && incoming().uid == request.auth.uid;
+      allow update: if isValidId(userId) && isEmailVerified() && isValidUser(incoming())
+        && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'namaLengkap', 'fotoProfil', 'noWhatsapp', 'alamat',
+              'isOnline', 'lastLoginAt', 'lastActiveAt', 'totalLogin', 'deviceInfo'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming());
+      allow update: if isValidId(adminId) && isEmailVerified() && isValidAdmin(incoming())
+        && incoming().uid == existing().uid
+        && (
+          isAdmin()
+          || (
+            isOwner(adminId)
+            && existing().isActive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['failedAttempts', 'lockedUntil', 'lastLoginAt'])
+          )
+        );
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /pets/{petId} {
+      allow get: if isValidId(petId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(petId) && isEmailVerified() && isValidPet(incoming())
+        && (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isValidId(petId) && isEmailVerified() && isValidPet(incoming())
+        && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt
+        && (isAdmin() || existing().userId == request.auth.uid);
+      allow delete: if isValidId(petId) && isEmailVerified() && (isAdmin() || existing().userId == request.auth.uid);
+    }
+
+    match /packages/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      allow create, update: if isValidId(packageId) && isAdmin() && isValidPackage(incoming());
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    match /cages/{cageId} {
+      allow get: if isValidId(cageId);
+      allow list: if true;
+      allow create, update: if isValidId(cageId) && isAdmin() && isValidCage(incoming());
+      allow delete: if isValidId(cageId) && isAdmin();
+    }
+
+    match /cage_slots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if true;
+      allow create: if isValidId(slotId) && isEmailVerified() && isValidCageSlot(incoming())
+        && (isAdmin() || (incoming().userId == request.auth.uid && incoming().statusBooking == 'pending_payment'));
+      allow update: if isValidId(slotId) && isEmailVerified() && isValidCageSlot(incoming())
+        && incoming().userId == existing().userId
+        && (
+          isAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && !(existing().statusBooking in ['checked_out', 'cancelled', 'expired'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['cageId', 'tglCheckoutMs', 'waktuSelesaiSterilisasiMs', 'statusBooking'])
+            && exists(/databases/$(database)/documents/cages/$(incoming().cageId))
+          )
+        );
+      allow delete: if isValidId(slotId) && isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(bookingId) && isEmailVerified() && isValidBooking(incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().userId == request.auth.uid
+            && incoming().statusBooking == 'pending_payment'
+            && (!('nominalSudahBayar' in incoming()) || incoming().nominalSudahBayar == 0)
+            && exists(/databases/$(database)/documents/pets/$(incoming().petId))
+            && exists(/databases/$(database)/documents/cages/$(incoming().cageId))
+            && exists(/databases/$(database)/documents/packages/$(incoming().packageId))
+          )
+        );
+      allow update: if isValidId(bookingId) && isEmailVerified() && isValidBooking(incoming())
+        && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && !(existing().statusBooking in ['cancelled', 'expired'])
+            && (
+              (existing().statusBooking == 'pending_payment' && incoming().statusBooking in ['waiting_verification', 'expired', 'cancelled']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['statusBooking']))
+              || (existing().statusBooking in ['confirmed', 'checked_in']
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'tglCheckout', 'waktuSelesaiSterilisasi', 'totalMalam', 'biayaTambahan', 'totalTagihan', 'sisaTagihan', 'cageId', 'kodeKandang'
+                ]))
+              || (existing().statusBooking in ['waiting_verification', 'confirmed'] && incoming().statusBooking == 'cancelled'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['statusBooking']))
+              || (existing().statusBooking == 'checked_out'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['reviewRating', 'reviewText']))
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /booking_handovers/{handoverId} {
+      allow get: if isValidId(handoverId) && (
+        isAdmin()
+        || (isSignedIn() && get(/databases/$(database)/documents/bookings/$(existing().bookingId)).data.userId == request.auth.uid)
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(handoverId) && isAdmin() && isValidHandover(incoming());
+      allow delete: if isValidId(handoverId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(paymentId) && isEmailVerified() && isValidPayment(incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().userId == request.auth.uid
+            && incoming().statusVerifikasi == 'pending'
+            && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+          )
+        );
+      allow update: if isValidId(paymentId) && isAdmin() && isValidPayment(incoming());
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /daily_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update: if isValidId(reportId) && isAdmin() && isValidDailyReport(incoming());
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isEmailVerified() && isValidAuditLog(incoming())
+        && (isAdmin() || (incoming().aksi == 'FAILED_PIN' && incoming().adminId == request.auth.uid));
+      allow update, delete: if false;
+    }
+  }
+}
