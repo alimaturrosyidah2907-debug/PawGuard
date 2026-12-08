@@ -372,9 +372,54 @@ export function buildDailyReportWhatsAppMessage(params: {
   ].join('\n');
 }
 
-export function isUserCurrentlyOnline(isOnline: boolean, lastActiveAt?: string, nowMs = Date.now()): boolean {
+export const PRESENCE_STALE_MS = 2 * 60 * 1000;
+
+export function pruneActiveTabs(
+  activeTabs?: Record<string, number> | null,
+  nowMs = Date.now(),
+): Record<string, number> {
+  if (!activeTabs || typeof activeTabs !== 'object') return {};
+  const next: Record<string, number> = {};
+  for (const [tabId, ts] of Object.entries(activeTabs)) {
+    if (typeof ts === 'number' && Number.isFinite(ts) && nowMs - ts <= PRESENCE_STALE_MS) {
+      next[tabId] = ts;
+    }
+  }
+  return next;
+}
+
+export function countActiveTabs(
+  activeTabs?: Record<string, number> | null,
+  nowMs = Date.now(),
+): number {
+  return Object.keys(pruneActiveTabs(activeTabs, nowMs)).length;
+}
+
+export function isUserCurrentlyOnline(
+  isOnline: boolean,
+  lastActiveAt?: string,
+  nowMs = Date.now(),
+  activeTabs?: Record<string, number> | null,
+): boolean {
+  if (activeTabs && typeof activeTabs === 'object') {
+    const activeCount = countActiveTabs(activeTabs, nowMs);
+    if (activeCount > 0) return true;
+    // When activeTabs explicitly exists and has 0 fresh tabs, user is offline
+    if (Object.keys(activeTabs).length > 0 || !isOnline) return false;
+  }
   if (!isOnline || !lastActiveAt) return false;
   const activeMs = Date.parse(lastActiveAt);
   if (Number.isNaN(activeMs)) return false;
-  return nowMs - activeMs <= 2 * 60 * 1000;
+  return nowMs - activeMs <= PRESENCE_STALE_MS;
+}
+
+export function resolveAssetUrl(url?: string, baseUrl?: string): string {
+  if (!url) return '';
+  if (url.startsWith('/src/assets/')) {
+    const viteBase =
+      baseUrl ?? (import.meta.env ? import.meta.env.BASE_URL || '/' : '/');
+    const cleanBase = viteBase.endsWith('/') ? viteBase : `${viteBase}/`;
+    return `${cleanBase}${url.slice(1)}`;
+  }
+  return url;
 }

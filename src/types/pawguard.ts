@@ -29,6 +29,7 @@ export interface UserProfile {
   lastActiveAt?: string;
   totalLogin: number;
   deviceInfo?: string;
+  activeTabs?: Record<string, number>;
   createdAt: string;
 }
 
@@ -75,6 +76,7 @@ export interface PackagePlan {
   kuotaReportHarian: number;
   syaratVaksin: VaccineRequirement;
   minimalHariBonusGrooming?: number;
+  fotoUrl?: string;
   isActive: boolean;
   updatedAt?: string;
 }
@@ -221,12 +223,22 @@ export interface OperationalSettings {
   seeded?: boolean;
 }
 
+export interface GalleryItem {
+  id: string;
+  judul: string;
+  kategori: string;
+  fotoUrl: string;
+  deskripsi?: string;
+}
+
 export interface CmsSettings {
   headerBrand: string;
   headerCtaLabel: string;
   heroTitle: string;
   heroSubtitle: string;
   heroPromoBadge: string;
+  heroImageUrl?: string;
+  galeriList?: GalleryItem[];
   whatsappAdmin: string;
   footerTentang: string;
   footerCopyright: string;

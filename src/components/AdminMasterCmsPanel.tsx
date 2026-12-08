@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
-import { Plus, Save, Trash2 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase-config';
+import { Camera, Edit3, Plus, Save, Trash2, X } from 'lucide-react';
+import { db, handleFirestoreError, OperationType, uploadMediaFile } from '../firebase-config';
 import type {
   AdminRecord,
   AuditLog,
   CageUnit,
   CmsSettings,
+  GalleryItem,
   OperationalSettings,
   PackageCategory,
   PackagePlan,
   VaccineRequirement,
 } from '../types/pawguard';
 import { sha256Hex } from '../utils/crypto';
-import { formatRupiah } from '../utils/pawguardLogic';
+import { formatRupiah, resolveAssetUrl } from '../utils/pawguardLogic';
+import { DEFAULT_CMS_SETTINGS } from '../utils/seedData';
 import { useToast } from './ToastProvider';
 
 interface MasterProps {
@@ -51,6 +53,8 @@ export function AdminMasterCmsPanel({
   const [pkgQuota, setPkgQuota] = useState(1);
   const [pkgVax, setPkgVax] = useState<VaccineRequirement>('Minimal Dosis 1');
   const [pkgBonusDays, setPkgBonusDays] = useState(0);
+  const [pkgFotoUrl, setPkgFotoUrl] = useState('');
+  const [pkgUploading, setPkgUploading] = useState(false);
 
   // Cage Form State
   const [cageId, setCageId] = useState('');
@@ -70,6 +74,16 @@ export function AdminMasterCmsPanel({
   // CMS & Operational Local Editors
   const [cmsDraft, setCmsDraft] = useState<CmsSettings>(cms);
   const [opDraft, setOpDraft] = useState<OperationalSettings>(operational);
+  const [heroUploading, setHeroUploading] = useState(false);
+
+  // Gallery CRUD State
+  const [galEditId, setGalEditId] = useState('');
+  const [galJudul, setGalJudul] = useState('');
+  const [galKategori, setGalKategori] = useState('');
+  const [galFotoUrl, setGalFotoUrl] = useState('');
+  const [galDeskripsi, setGalDeskripsi] = useState('');
+  const [galUploading, setGalUploading] = useState(false);
+
   const [newTermText, setNewTermText] = useState('');
   const [newFaqQ, setNewFaqQ] = useState('');
   const [newFaqA, setNewFaqA] = useState('');
@@ -79,6 +93,14 @@ export function AdminMasterCmsPanel({
 
   // Audit Filter
   const [auditFilterModul, setAuditFilterModul] = useState('ALL');
+
+  useEffect(() => {
+    setCmsDraft(cms);
+  }, [cms]);
+
+  useEffect(() => {
+    setOpDraft(operational);
+  }, [operational]);
 
   const handleSavePackage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,6 +119,7 @@ export function AdminMasterCmsPanel({
       kuotaReportHarian: Number(pkgQuota),
       syaratVaksin: pkgVax,
       minimalHariBonusGrooming: Number(pkgBonusDays),
+      ...(pkgFotoUrl.trim() ? { fotoUrl: pkgFotoUrl.trim() } : {}),
       isActive: true,
       updatedAt: new Date().toISOString(),
     };
@@ -108,6 +131,7 @@ export function AdminMasterCmsPanel({
       setPkgName('');
       setPkgDesc('');
       setPkgFeatures('');
+      setPkgFotoUrl('');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `packages/${id}`);
     }
@@ -280,13 +304,63 @@ export function AdminMasterCmsPanel({
               onChange={(e) => setPkgFeatures(e.target.value)}
               className="sm:col-span-3 px-3 py-2 text-sm bg-white border border-stone-300 rounded-lg"
             />
+            <div className="sm:col-span-3 bg-white border border-stone-200 rounded-xl p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-700">Foto Kamar Paket (Tampil di Katalog Landing Page)</span>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer">
+                  <Camera className="w-3.5 h-3.5 text-teal-700" />
+                  {pkgUploading ? 'Mengunggah...' : 'Unggah Foto Kamar'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setPkgUploading(true);
+                      try {
+                        const res = await uploadMediaFile(file, 'packages');
+                        setPkgFotoUrl(res.url);
+                        showToast('Foto paket siap disimpan.', 'success');
+                      } catch (err) {
+                        showToast(err instanceof Error ? err.message : 'Gagal unggah foto paket.', 'error');
+                      } finally {
+                        setPkgUploading(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                <input
+                  type="text"
+                  placeholder="Atau tempel URL foto kamar (https://...)"
+                  value={pkgFotoUrl}
+                  onChange={(e) => setPkgFotoUrl(e.target.value)}
+                  className="flex-1 w-full px-3 py-2 text-xs border border-stone-300 rounded-lg font-mono"
+                />
+                {pkgFotoUrl && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <img src={resolveAssetUrl(pkgFotoUrl)} alt="Preview paket" className="w-16 h-12 rounded-lg object-cover border border-stone-200" />
+                    <button
+                      type="button"
+                      onClick={() => setPkgFotoUrl('')}
+                      aria-label="Hapus foto paket"
+                      className="p-1.5 text-stone-500 hover:text-red-600"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
             <div className="sm:col-span-3 flex gap-2">
-              <button type="submit" className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 inline-flex items-center gap-1.5">
+              <button type="submit" disabled={pkgUploading} className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 inline-flex items-center gap-1.5 disabled:opacity-50">
                 <Plus className="w-4 h-4" />
                 {pkgId ? 'Simpan Perubahan Paket' : 'Tambah Paket Baru'}
               </button>
               {pkgId && (
-                <button type="button" onClick={() => { setPkgId(''); setPkgName(''); }} className="px-3 py-2 text-xs bg-stone-200 rounded-lg">
+                <button type="button" onClick={() => { setPkgId(''); setPkgName(''); setPkgDesc(''); setPkgFeatures(''); setPkgFotoUrl(''); }} className="px-3 py-2 text-xs bg-stone-200 rounded-lg">
                   Batal Edit
                 </button>
               )}
@@ -327,6 +401,7 @@ export function AdminMasterCmsPanel({
                           setPkgQuota(p.kuotaReportHarian);
                           setPkgVax(p.syaratVaksin);
                           setPkgBonusDays(p.minimalHariBonusGrooming || 0);
+                          setPkgFotoUrl(p.fotoUrl || '');
                         }}
                         className="text-xs font-semibold text-teal-700 hover:underline"
                       >
@@ -559,6 +634,64 @@ export function AdminMasterCmsPanel({
               <input type="text" value={cmsDraft.whatsappAdmin} onChange={(e) => setCmsDraft({ ...cmsDraft, whatsappAdmin: e.target.value })} className="w-full px-3 py-2 border border-stone-300 rounded-xl font-mono-nums" />
             </div>
 
+            {/* HERO IMAGE CRUD */}
+            <div className="sm:col-span-2 pt-3 border-t border-stone-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-stone-900">Foto Utama Banner Hero</h3>
+                  <p className="text-xs text-stone-500">Unggah foto baru atau tempel URL gambar untuk mengganti foto utama di halaman depan.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer">
+                    <Camera className="w-3.5 h-3.5 text-teal-700" />
+                    {heroUploading ? 'Mengunggah...' : 'Unggah Foto Hero'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setHeroUploading(true);
+                        try {
+                          const res = await uploadMediaFile(file, 'cms_hero');
+                          setCmsDraft({ ...cmsDraft, heroImageUrl: res.url });
+                          showToast('Foto Hero siap disimpan. Klik "Simpan CMS & Maps" untuk menerbitkan.', 'success');
+                        } catch (err) {
+                          showToast(err instanceof Error ? err.message : 'Gagal unggah foto hero.', 'error');
+                        } finally {
+                          setHeroUploading(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCmsDraft({ ...cmsDraft, heroImageUrl: DEFAULT_CMS_SETTINGS.heroImageUrl })}
+                    className="px-3 py-1.5 text-xs font-semibold bg-stone-100 hover:bg-stone-200 rounded-lg text-stone-700"
+                  >
+                    Reset Default
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                <input
+                  type="text"
+                  placeholder="URL Gambar Hero (https://...)"
+                  value={cmsDraft.heroImageUrl || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, heroImageUrl: e.target.value })}
+                  className="flex-1 w-full px-3 py-2 text-xs border border-stone-300 rounded-xl font-mono"
+                />
+                {cmsDraft.heroImageUrl && (
+                  <img
+                    src={resolveAssetUrl(cmsDraft.heroImageUrl)}
+                    alt="Preview Hero"
+                    className="w-24 h-16 rounded-xl object-cover border border-stone-200 shrink-0"
+                  />
+                )}
+              </div>
+            </div>
+
             <div className="sm:col-span-2 pt-3 border-t border-stone-200">
               <h3 className="text-sm font-bold text-stone-900 mb-3">Pengaturan Lokasi Maps</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -609,6 +742,189 @@ export function AdminMasterCmsPanel({
             </div>
           </div>
         </form>
+
+        {/* GALERI FASILITAS LANDING PAGE FULL CRUD */}
+        <section className="bg-white border border-stone-200 rounded-2xl p-6 space-y-5">
+          <div>
+            <h2 className="text-lg font-bold text-stone-900">Kelola Galeri Fasilitas Landing Page (CRUD Gambar)</h2>
+            <p className="text-xs text-stone-500">Tambah, ubah, atau hapus kartu foto fasilitas yang tampil langsung di halaman utama.</p>
+          </div>
+
+          <div className="bg-[#FAF9F6] border border-stone-200 rounded-xl p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <input
+                type="text"
+                placeholder="Judul Foto (mis. Ruang Bermain Indoor)"
+                value={galJudul}
+                onChange={(e) => setGalJudul(e.target.value)}
+                className="px-3 py-2 text-sm bg-white border border-stone-300 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder="Kategori (mis. Kamar VVIP / Area Sterilisasi)"
+                value={galKategori}
+                onChange={(e) => setGalKategori(e.target.value)}
+                className="px-3 py-2 text-sm bg-white border border-stone-300 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder="Deskripsi singkat fasilitas"
+                value={galDeskripsi}
+                onChange={(e) => setGalDeskripsi(e.target.value)}
+                className="sm:col-span-2 px-3 py-2 text-sm bg-white border border-stone-300 rounded-lg"
+              />
+              <div className="sm:col-span-2 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                <input
+                  type="text"
+                  placeholder="URL Foto (https://...) atau unggah lewat tombol di kanan"
+                  value={galFotoUrl}
+                  onChange={(e) => setGalFotoUrl(e.target.value)}
+                  className="flex-1 w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-lg font-mono"
+                />
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-stone-300 hover:bg-stone-100 rounded-lg cursor-pointer shrink-0">
+                  <Camera className="w-3.5 h-3.5 text-teal-700" />
+                  {galUploading ? 'Mengunggah...' : 'Unggah Gambar'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setGalUploading(true);
+                      try {
+                        const res = await uploadMediaFile(file, 'cms_gallery');
+                        setGalFotoUrl(res.url);
+                        showToast('Foto galeri siap disimpan.', 'success');
+                      } catch (err) {
+                        showToast(err instanceof Error ? err.message : 'Gagal unggah foto galeri.', 'error');
+                      } finally {
+                        setGalUploading(false);
+                      }
+                    }}
+                  />
+                </label>
+                {galFotoUrl && (
+                  <img src={galFotoUrl} alt="Preview galeri" className="w-14 h-10 rounded-lg object-cover border border-stone-200 shrink-0" />
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={galUploading}
+                onClick={async () => {
+                  if (!galJudul.trim() || !galFotoUrl.trim()) {
+                    showToast('Isi Judul dan Foto Galeri terlebih dahulu.', 'error');
+                    return;
+                  }
+                  const itemId = galEditId || `gal_${Date.now()}`;
+                  const item: GalleryItem = {
+                    id: itemId,
+                    judul: galJudul.trim(),
+                    kategori: galKategori.trim() || 'Fasilitas',
+                    fotoUrl: galFotoUrl.trim(),
+                    deskripsi: galDeskripsi.trim(),
+                  };
+                  const existingList = cmsDraft.galeriList || [];
+                  const nextList = galEditId
+                    ? existingList.map((g) => (g.id === galEditId ? item : g))
+                    : [...existingList, item];
+                  const nextCms: CmsSettings = { ...cmsDraft, galeriList: nextList };
+                  setCmsDraft(nextCms);
+                  await setDoc(doc(db, 'settings', 'cms'), nextCms);
+                  await onWriteAudit(
+                    galEditId ? 'UPDATE' : 'CREATE',
+                    'Galeri Landing Page',
+                    itemId,
+                    `${galEditId ? 'Perbarui' : 'Tambah'} foto galeri: ${item.judul}`,
+                  );
+                  showToast(`Foto "${item.judul}" disimpan ke galeri publik!`, 'success');
+                  setGalEditId('');
+                  setGalJudul('');
+                  setGalKategori('');
+                  setGalFotoUrl('');
+                  setGalDeskripsi('');
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" />
+                {galEditId ? 'Simpan Perubahan Foto' : 'Tambah ke Galeri'}
+              </button>
+              {galEditId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGalEditId('');
+                    setGalJudul('');
+                    setGalKategori('');
+                    setGalFotoUrl('');
+                    setGalDeskripsi('');
+                  }}
+                  className="px-3 py-2 text-xs font-semibold bg-stone-200 rounded-lg"
+                >
+                  Batal Edit
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {(cmsDraft.galeriList || []).map((g) => (
+              <div key={g.id} className="border border-stone-200 rounded-xl overflow-hidden bg-white flex flex-col">
+                <div className="aspect-[4/3] bg-stone-100 overflow-hidden">
+                  <img src={resolveAssetUrl(g.fotoUrl)} alt={g.judul} className="w-full h-full object-cover" />
+                </div>
+                <div className="p-3 flex-1 flex flex-col justify-between space-y-2 text-xs">
+                  <div>
+                    <p className="text-[11px] font-semibold text-teal-800">{g.kategori}</p>
+                    <p className="font-bold text-stone-900">{g.judul}</p>
+                    {g.deskripsi && <p className="text-stone-500 line-clamp-2 mt-0.5">{g.deskripsi}</p>}
+                  </div>
+                  <div className="flex items-center gap-3 pt-2 border-t border-stone-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGalEditId(g.id);
+                        setGalJudul(g.judul);
+                        setGalKategori(g.kategori);
+                        setGalFotoUrl(g.fotoUrl);
+                        setGalDeskripsi(g.deskripsi || '');
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: `Hapus Foto "${g.judul}"?`,
+                          description: 'Foto akan dihapus dari galeri fasilitas di halaman utama.',
+                          confirmLabel: 'Hapus',
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        const nextList = (cmsDraft.galeriList || []).filter((item) => item.id !== g.id);
+                        const nextCms: CmsSettings = { ...cmsDraft, galeriList: nextList };
+                        setCmsDraft(nextCms);
+                        await setDoc(doc(db, 'settings', 'cms'), nextCms);
+                        await onWriteAudit('DELETE', 'Galeri Landing Page', g.id, `Hapus foto galeri: ${g.judul}`);
+                        showToast(`Foto "${g.judul}" dihapus dari galeri.`, 'info');
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-red-600 hover:underline"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* OPERATIONAL RULES, BANK ACCOUNTS, FAQ & TERMS */}
         <form onSubmit={handleSaveOperational} className="bg-white border border-stone-200 rounded-2xl p-6 space-y-5">

@@ -1,5 +1,11 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, ref, uploadBytes, getDownloadURL, type FirebaseStorage } from 'firebase/storage';
 import firebaseConfigJson from '../firebase-applet-config.json';
@@ -19,10 +25,12 @@ let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
 let storageInstance: FirebaseStorage | null = null;
 let googleProviderInstance: GoogleAuthProvider | null = null;
+let authPersistencePromise: Promise<void> = Promise.resolve();
 
 if (isFirebaseConfigured) {
   appInstance = initializeApp(firebaseConfig);
   authInstance = getAuth(appInstance);
+  authPersistencePromise = setPersistence(authInstance, browserLocalPersistence).catch(() => {});
   dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
   storageInstance = getStorage(appInstance);
   googleProviderInstance = new GoogleAuthProvider();
@@ -34,6 +42,7 @@ export const auth = authInstance as Auth;
 export const db = dbInstance as Firestore;
 export const storage = storageInstance as FirebaseStorage;
 export const googleProvider = googleProviderInstance as GoogleAuthProvider;
+export { authPersistencePromise };
 
 export enum OperationType {
   CREATE = 'create',

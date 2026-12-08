@@ -63,6 +63,7 @@ import {
   calculateBookingNightsAndCost,
   calculateLateCheckoutFee,
   checkDailyReportCompliance,
+  countActiveTabs,
   formatRupiah,
   generateBookingCode,
   isCageConflicting,
@@ -335,7 +336,9 @@ export function AdminDashboard({
   // KPIs
   const kpis = useMemo(() => {
     const nowMs = Date.now();
-    const onlineUsers = users.filter((u) => isUserCurrentlyOnline(u.isOnline, u.lastActiveAt, nowMs)).length;
+    const onlineUsers = users.filter((u) =>
+      isUserCurrentlyOnline(u.isOnline, u.lastActiveAt, nowMs, u.activeTabs),
+    ).length;
     const readyCages = cages.filter((c) => {
       if (!c.isActive || c.statusFisik !== 'ready') return false;
       const busy = slots.some(
@@ -1111,7 +1114,9 @@ export function AdminDashboard({
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {users.map((u) => {
-                    const online = isUserCurrentlyOnline(u.isOnline, u.lastActiveAt);
+                    const nowMs = Date.now();
+                    const online = isUserCurrentlyOnline(u.isOnline, u.lastActiveAt, nowMs, u.activeTabs);
+                    const tabCount = countActiveTabs(u.activeTabs, nowMs);
                     const petCount = pets.filter((p) => p.userId === u.uid).length;
                     return (
                       <tr key={u.uid}>
@@ -1136,7 +1141,7 @@ export function AdminDashboard({
                               online ? 'bg-teal-100 text-teal-800' : 'bg-stone-100 text-stone-600'
                             }`}
                           >
-                            {online ? 'ONLINE' : 'OFFLINE'}
+                            {online ? (tabCount > 1 ? `ONLINE (${tabCount} tab)` : 'ONLINE') : 'OFFLINE'}
                           </span>
                         </td>
                         <td className="py-3 pr-4 font-mono-nums text-xs">

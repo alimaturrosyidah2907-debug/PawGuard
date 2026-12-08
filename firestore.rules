@@ -50,7 +50,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'namaLengkap', 'email', 'isOnline', 'totalLogin', 'createdAt'])
         && data.keys().hasOnly([
           'uid', 'namaLengkap', 'email', 'fotoProfil', 'noWhatsapp', 'alamat',
-          'isOnline', 'lastLoginAt', 'lastActiveAt', 'totalLogin', 'deviceInfo', 'createdAt'
+          'isOnline', 'lastLoginAt', 'lastActiveAt', 'totalLogin', 'deviceInfo', 'activeTabs', 'createdAt'
         ])
         && isValidId(data.uid)
         && data.namaLengkap is string && data.namaLengkap.size() >= 1 && data.namaLengkap.size() <= 120
@@ -63,6 +63,7 @@ service cloud.firestore {
         && (!('lastActiveAt' in data) || (data.lastActiveAt is string && data.lastActiveAt.size() <= 64))
         && data.totalLogin is number && data.totalLogin >= 0
         && (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 200))
+        && (!('activeTabs' in data) || (data.activeTabs is map && data.activeTabs.size() <= 40))
         && data.createdAt is string && data.createdAt.size() <= 64;
     }
 
@@ -120,7 +121,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'namaPaket', 'kategoriHewan', 'hargaPerMalam', 'dendaPerJam',
           'deskripsi', 'fasilitasList', 'kuotaReportHarian', 'syaratVaksin',
-          'minimalHariBonusGrooming', 'isActive', 'updatedAt'
+          'minimalHariBonusGrooming', 'fotoUrl', 'isActive', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.namaPaket is string && data.namaPaket.size() >= 1 && data.namaPaket.size() <= 80
@@ -132,6 +133,7 @@ service cloud.firestore {
         && data.kuotaReportHarian is number && data.kuotaReportHarian >= 1 && data.kuotaReportHarian <= 10
         && data.syaratVaksin in ['Bebas', 'Minimal Dosis 1', 'Wajib Vaksin Lengkap']
         && (!('minimalHariBonusGrooming' in data) || (data.minimalHariBonusGrooming is number && data.minimalHariBonusGrooming >= 0))
+        && (!('fotoUrl' in data) || (data.fotoUrl is string && data.fotoUrl.size() <= 300000))
         && data.isActive is bool
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
@@ -321,7 +323,7 @@ service cloud.firestore {
             isOwner(userId)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'namaLengkap', 'fotoProfil', 'noWhatsapp', 'alamat',
-              'isOnline', 'lastLoginAt', 'lastActiveAt', 'totalLogin', 'deviceInfo'
+              'isOnline', 'lastLoginAt', 'lastActiveAt', 'totalLogin', 'deviceInfo', 'activeTabs'
             ])
           )
         );

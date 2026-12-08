@@ -8,8 +8,11 @@ import {
   calculateLateCheckoutFee,
   calculateRefundPolicy,
   checkDailyReportCompliance,
+  countActiveTabs,
   isCageConflicting,
   isUserCurrentlyOnline,
+  pruneActiveTabs,
+  resolveAssetUrl,
   validatePetForPackage,
 } from './pawguardLogic';
 import type { CageSlot, DailyReport } from '../types/pawguard';
@@ -221,4 +224,27 @@ test('WhatsApp normalization and online presence threshold', () => {
   const now = Date.now();
   assert.equal(isUserCurrentlyOnline(true, new Date(now - 60_000).toISOString(), now), true);
   assert.equal(isUserCurrentlyOnline(true, new Date(now - 180_000).toISOString(), now), false);
+
+  // Multi-tab presence: user stays online if at least 1 tab has a fresh heartbeat
+  const tabs = { tab_1: now - 180_000, tab_2: now - 30_000 };
+  assert.equal(countActiveTabs(tabs, now), 1);
+  assert.deepEqual(pruneActiveTabs(tabs, now), { tab_2: now - 30_000 });
+  assert.equal(isUserCurrentlyOnline(false, new Date(now - 180_000).toISOString(), now, tabs), true);
+
+  // When all tabs expire or close, user is offline
+  assert.equal(
+    isUserCurrentlyOnline(true, new Date(now - 30_000).toISOString(), now, { tab_1: now - 180_000 }),
+    false,
+  );
+});
+
+test('resolveAssetUrl prefixes /src/assets paths with GitHub Pages base', () => {
+  assert.equal(
+    resolveAssetUrl('/src/assets/images/hero.jpg', '/PawGuard/'),
+    '/PawGuard/src/assets/images/hero.jpg',
+  );
+  assert.equal(
+    resolveAssetUrl('https://cdn.example.com/photo.jpg', '/PawGuard/'),
+    'https://cdn.example.com/photo.jpg',
+  );
 });

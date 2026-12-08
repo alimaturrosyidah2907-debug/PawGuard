@@ -16,6 +16,7 @@
         "lastActiveAt": { "type": "string", "format": "date-time" },
         "totalLogin": { "type": "number" },
         "deviceInfo": { "type": "string", "maxLength": 200 },
+        "activeTabs": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "namaLengkap", "email", "isOnline", "totalLogin", "createdAt"]
@@ -77,6 +78,7 @@
         "kuotaReportHarian": { "type": "number" },
         "syaratVaksin": { "type": "string", "enum": ["Bebas", "Minimal Dosis 1", "Wajib Vaksin Lengkap"] },
         "minimalHariBonusGrooming": { "type": "number" },
+        "fotoUrl": { "type": "string", "maxLength": 300000 },
         "isActive": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -242,6 +244,8 @@
         "heroTitle": { "type": "string", "maxLength": 160 },
         "heroSubtitle": { "type": "string", "maxLength": 400 },
         "heroPromoBadge": { "type": "string", "maxLength": 160 },
+        "heroImageUrl": { "type": "string", "maxLength": 300000 },
+        "galeriList": { "type": "array" },
         "whatsappAdmin": { "type": "string", "maxLength": 30 },
         "footerTentang": { "type": "string", "maxLength": 400 },
         "footerCopyright": { "type": "string", "maxLength": 120 },

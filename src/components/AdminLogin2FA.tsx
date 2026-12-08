@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -7,12 +8,56 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { ArrowLeft, KeyRound, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase-config';
+import {
+  auth,
+  authPersistencePromise,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase-config';
 import type { AdminRecord, AuditLog } from '../types/pawguard';
 import { sha256Hex } from '../utils/crypto';
 import { useToast } from './ToastProvider';
 
 const BOOTSTRAPPED_OWNER_EMAIL = 'alimaturrosyidah2907@gmail.com';
+const ADMIN_2FA_SESSION_KEY = 'pawguard_admin_2fa_session';
+const ADMIN_2FA_TTL_MS = 12 * 60 * 60 * 1000;
+
+export function saveAdmin2FASession(uid: string): void {
+  try {
+    sessionStorage.setItem(
+      ADMIN_2FA_SESSION_KEY,
+      JSON.stringify({ uid, verifiedAt: Date.now() }),
+    );
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function getAdmin2FASessionUid(): string | null {
+  try {
+    const raw = sessionStorage.getItem(ADMIN_2FA_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { uid?: string; verifiedAt?: number };
+    if (!parsed?.uid || typeof parsed.verifiedAt !== 'number') return null;
+    if (Date.now() - parsed.verifiedAt > ADMIN_2FA_TTL_MS) {
+      sessionStorage.removeItem(ADMIN_2FA_SESSION_KEY);
+      return null;
+    }
+    return parsed.uid;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAdmin2FASession(): void {
+  try {
+    sessionStorage.removeItem(ADMIN_2FA_SESSION_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 interface Props {
   onVerifiedAdmin: (admin: AdminRecord) => void;
@@ -47,9 +92,10 @@ export function AdminLogin2FA({ onVerifiedAdmin, onBackHome }: Props) {
     }
   };
 
-  const evaluateFactor1User = async (user: User) => {
+  const evaluateFactor1User = async (user: User, allowSessionRestore = false) => {
     const snap = await getDoc(doc(db, 'admins', user.uid));
     if (!snap.exists()) {
+      clearAdmin2FASession();
       if (user.email === BOOTSTRAPPED_OWNER_EMAIL && user.emailVerified) {
         setAuthUser(user);
         setAdminName(user.displayName || 'Admin Utama PawGuard');
@@ -64,15 +110,22 @@ export function AdminLogin2FA({ onVerifiedAdmin, onBackHome }: Props) {
 
     const record = snap.data() as AdminRecord;
     if (!record.isActive) {
+      clearAdmin2FASession();
       await signOut(auth);
       setErrorMsg('Akun Admin Anda sedang dinonaktifkan.');
       return;
     }
 
     if (record.lockedUntil && record.lockedUntil > Date.now()) {
+      clearAdmin2FASession();
       const minsLeft = Math.ceil((record.lockedUntil - Date.now()) / 60000);
       await signOut(auth);
       setErrorMsg(`Akun Admin terkunci sementara karena salah PIN 3 kali. Coba lagi dalam ${minsLeft} menit.`);
+      return;
+    }
+
+    if (allowSessionRestore && getAdmin2FASessionUid() === user.uid) {
+      onVerifiedAdmin(record);
       return;
     }
 
@@ -82,6 +135,27 @@ export function AdminLogin2FA({ onVerifiedAdmin, onBackHome }: Props) {
     setStage('factor2_pin');
     setErrorMsg('');
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+
+    authPersistencePromise.then(() => {
+      if (cancelled) return;
+      unsub = onAuthStateChanged(auth, async (user) => {
+        if (cancelled || !user) return;
+        const verifiedUid = getAdmin2FASessionUid();
+        if (verifiedUid === user.uid) {
+          await evaluateFactor1User(user, true);
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (unsub) unsub();
+    };
+  }, []);
 
   const handleFactor1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,6 +220,7 @@ export function AdminLogin2FA({ onVerifiedAdmin, onBackHome }: Props) {
         createdAt: new Date().toISOString(),
       };
       await setDoc(doc(db, 'admins', authUser.uid), newAdmin);
+      saveAdmin2FASession(newAdmin.uid);
       await writeAuditLog({
         adminId: newAdmin.uid,
         adminNama: newAdmin.namaAdmin,
@@ -181,6 +256,7 @@ export function AdminLogin2FA({ onVerifiedAdmin, onBackHome }: Props) {
           lockedUntil: 0,
           lastLoginAt: nowIso,
         });
+        saveAdmin2FASession(adminDoc.uid);
         await writeAuditLog({
           adminId: adminDoc.uid,
           adminNama: adminDoc.namaAdmin,
@@ -194,6 +270,7 @@ export function AdminLogin2FA({ onVerifiedAdmin, onBackHome }: Props) {
       } else {
         const nextFails = (adminDoc.failedAttempts || 0) + 1;
         if (nextFails >= 3) {
+          clearAdmin2FASession();
           const lockUntil = Date.now() + 15 * 60 * 1000;
           await updateDoc(doc(db, 'admins', adminDoc.uid), {
             failedAttempts: nextFails,

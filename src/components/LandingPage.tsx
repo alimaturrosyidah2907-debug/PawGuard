@@ -25,6 +25,7 @@ import {
   calculateBookingNightsAndCost,
   formatRupiah,
   isCageConflicting,
+  resolveAssetUrl,
 } from '../utils/pawguardLogic';
 import { PetHotel3DViewport } from './PetHotel3DViewport';
 
@@ -91,7 +92,11 @@ export function LandingPage({
   const [waPetDetail, setWaPetDetail] = useState('');
   const [waQuestion, setWaQuestion] = useState('');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [failedHeroUrl, setFailedHeroUrl] = useState<string | null>(null);
+
+  const effectiveHeroUrl = resolveAssetUrl(cms.heroImageUrl || HERO_IMG);
+  const heroImgFailed = failedHeroUrl === effectiveHeroUrl;
+  const galleryItems = cms.galeriList || [];
 
   const selectedPackage =
     activePackages.find((p) => p.id === selectedPkgId) || activePackages[0] || null;
@@ -181,13 +186,14 @@ export function LandingPage({
                 Booking Penitipan Sekarang
                 <ArrowRight className="w-4 h-4" />
               </button>
-              <a
-                href="#kalkulator"
+              <button
+                type="button"
+                onClick={() => document.getElementById('kalkulator')?.scrollIntoView({ behavior: 'smooth' })}
                 className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-stone-800 bg-white border border-stone-300 rounded-xl hover:bg-stone-50 transition-colors whitespace-nowrap"
               >
                 <Calculator className="w-4 h-4 text-teal-700" />
                 Simulasi Biaya
-              </a>
+              </button>
             </div>
           </div>
 
@@ -198,10 +204,11 @@ export function LandingPage({
               </div>
             ) : (
               <img
-                src={HERO_IMG}
+                key={effectiveHeroUrl}
+                src={effectiveHeroUrl}
                 alt="Interior ruang penitipan hewan modern PawGuard"
                 referrerPolicy="no-referrer"
-                onError={() => setHeroImgFailed(true)}
+                onError={() => setFailedHeroUrl(effectiveHeroUrl)}
                 className="w-full h-full object-cover rounded-2xl border border-stone-200"
               />
             )}
@@ -289,13 +296,13 @@ export function LandingPage({
           <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center space-y-3">
             <p className="text-base font-bold text-stone-900">Katalog Paket Belum Tersedia</p>
             <p className="text-sm text-stone-600 max-w-md mx-auto">
-              Admin belum mengisi data master paket ke Cloud Firestore. Masuk ke Portal Admin untuk menambahkan paket atau menginisialisasi data awal.
+              Daftar paket penginapan dan ketersediaan kamar sedang disiapkan oleh tim pengelola PawGuard.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {activePackages.map((pkg) => {
-              const imgPath = PACKAGE_IMAGE_MAP[pkg.namaPaket.toLowerCase()];
+              const imgPath = resolveAssetUrl(pkg.fotoUrl || PACKAGE_IMAGE_MAP[pkg.namaPaket.toLowerCase()]);
               const pkgCages = cages.filter((c) => c.isActive && c.packageId === pkg.id);
               return (
                 <article
@@ -378,6 +385,48 @@ export function LandingPage({
           </div>
         )}
       </section>
+
+      {/* 3B. GALERI FASILITAS PAWGUARD (CMS REAL-TIME) */}
+      {galleryItems.length > 0 && (
+        <section id="galeri" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div className="space-y-1.5 mb-8">
+            <p className="text-xs font-semibold text-teal-800">Galeri Fasilitas</p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
+              Suasana Ruang & Fasilitas Kebersihan Kami
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {galleryItems.map((item) => (
+              <article
+                key={item.id}
+                className="bg-white border border-stone-200 rounded-2xl overflow-hidden flex flex-col"
+              >
+                <div className="aspect-[4/3] bg-stone-100 overflow-hidden">
+                  {item.fotoUrl ? (
+                    <img
+                      src={resolveAssetUrl(item.fotoUrl)}
+                      alt={item.judul}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-stone-100 flex items-center justify-center text-xs text-stone-400">
+                      Foto fasilitas
+                    </div>
+                  )}
+                </div>
+                <div className="p-4 space-y-1 flex-1">
+                  <p className="text-[11px] font-semibold text-teal-800">{item.kategori}</p>
+                  <h3 className="text-sm font-bold text-stone-900 leading-snug">{item.judul}</h3>
+                  {item.deskripsi && (
+                    <p className="text-xs text-stone-600 leading-relaxed pt-0.5">{item.deskripsi}</p>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 4. KALKULATOR ESTIMASI BIAYA INTERAKTIF */}
       <section id="kalkulator" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { LogIn, LayoutDashboard, MapPin, MessageCircle, Shield } from 'lucide-react';
+import { LogIn, LayoutDashboard, MapPin, MessageCircle } from 'lucide-react';
 import type { CmsSettings } from '../types/pawguard';
 import { buildWhatsAppLink } from '../utils/pawguardLogic';
 
@@ -28,7 +28,7 @@ export function PublicHeader({ cms, user, onLoginGoogle, onNavigate, currentRout
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
-          href="#beranda"
+          href="#/"
           onClick={(e) => {
             e.preventDefault();
             onNavigate('home');
@@ -107,10 +107,9 @@ export function PublicHeader({ cms, user, onLoginGoogle, onNavigate, currentRout
 
 interface FooterProps {
   cms: CmsSettings;
-  onNavigateAdmin: () => void;
 }
 
-export function PublicFooter({ cms, onNavigateAdmin }: FooterProps) {
+export function PublicFooter({ cms }: FooterProps) {
   const waHref = buildWhatsAppLink(
     cms.whatsappAdmin,
     'Halo Admin PawGuard, saya ingin bertanya mengenai layanan penitipan hewan.',
@@ -157,17 +156,6 @@ export function PublicFooter({ cms, onNavigateAdmin }: FooterProps) {
       <div className="border-t border-stone-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
           <p>{cms.footerCopyright}</p>
-          <a
-            href="/admin-login"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigateAdmin();
-            }}
-            className="inline-flex items-center gap-1.5 text-stone-500 hover:text-stone-300 transition-colors whitespace-nowrap"
-          >
-            <Shield className="w-3.5 h-3.5" />
-            Portal Admin
-          </a>
         </div>
       </div>
     </footer>

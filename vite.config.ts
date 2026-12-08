@@ -6,12 +6,35 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: '/PawGuard/',
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      {
+        name: 'dev-base-redirect',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const url = req.url || '/';
+            if (url === '/' || url.startsWith('/?')) {
+              const query = url.slice(1);
+              res.statusCode = 302;
+              res.setHeader('Location', `/PawGuard/${query}`);
+              res.end();
+              return;
+            }
+            if (url === '/adminpaw.html' || url.startsWith('/adminpaw.html?')) {
+              res.statusCode = 302;
+              res.setHeader('Location', `/PawGuard${url}`);
+              res.end();
+              return;
+            }
+            next();
+          });
+        },
+      },
+      // Copies src/assets into dist/ so root-relative URLs still resolve
+      // and writes dist/404.html fallback for GitHub Pages SPA routing.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -25,12 +48,25 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const indexHtml = path.resolve(distDir, 'index.html');
+          const fallback404 = path.resolve(distDir, '404.html');
+          if (fs.existsSync(indexHtml)) {
+            fs.copyFileSync(indexHtml, fallback404);
+          }
         },
       },
     ],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          adminpaw: path.resolve(__dirname, 'adminpaw.html'),
+        },
       },
     },
     server: {
